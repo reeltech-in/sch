@@ -51,6 +51,7 @@ const ICONS = {
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7z"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
@@ -93,7 +94,7 @@ const ico = n =>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n
 // pemeriksaan versi aplikasi, dan koreksi jam perangkat. Permintaan GET untuk halaman dibatalkan
 // (AbortController) begitu pengguna pindah menu, agar halaman baru tidak antre di belakang yang lama.
 async function apiFetch(method, path, body) {
-  const opt = { method, headers: { 'X-SCH': '1' }, credentials: 'same-origin' };
+  const opt = { method, headers: { 'X-SCH': '1', 'X-Perangkat': perangkatId() }, credentials: 'same-origin' };
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
   if (method === 'GET' && S.navCtl) opt.signal = S.navCtl.signal; // simpan/ubah data tidak pernah dibatalkan
   let res;
@@ -305,9 +306,106 @@ async function examSubmit(st, { url, answers, auto, title, back }) {
     $('#main').innerHTML = examResultHtml(auto ? 'Waktu habis, jawaban terkirim' : title, r.skor, back);
   } catch (e) {
     st.sent = false;
+    if (e.status === 423 && st.onLock) return st.onLock(e.message);
     toast(e.message + ' Jawaban tetap tersimpan di perangkat. Coba kirim lagi.', 'bad');
   }
 }
+// ---- Pengaman ujian (CBT & kuis). Sidik perangkat acak per browser: ujian CBT terikat ke perangkat yang memulainya.
+function perangkatId() {
+  let d = store.get('sch_perangkat');
+  if (typeof d !== 'string' || d.length < 16) {
+    d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    store.set('sch_perangkat', d);
+  }
+  return d;
+}
+// examGuard mencatat setiap kali siswa meninggalkan halaman ujian ≥ 2 detik (pindah aplikasi/tab, layar terbagi,
+// keluar layar penuh), melarang salin/tempel/klik kanan, dan memasang tanda air nama siswa. Berhenti sendiri saat
+// halaman ujian ditutup atau jawaban terkirim. st: { sent, onLock(msg) }; url: alamat lapor pelanggaran.
+function examGuard(st, { url, root, fullscreen }) {
+  const g = { away: 0, jenis: '', reported: false, t: null };
+  const aktif = () => !st.sent && document.body.contains($(root));
+  const lapor = (jenis, detik) => {
+    g.reported = true;
+    fetch('/api' + url, { method: 'POST', keepalive: true, credentials: 'same-origin',
+      headers: { 'X-SCH': '1', 'X-Perangkat': perangkatId(), 'Content-Type': 'application/json' }, body: JSON.stringify({ jenis, detik: Math.round(detik) }) })
+      .then(r => r.ok ? r.json() : null).then(r => {
+        if (!r || !aktif()) return;
+        if (r.terkunci) return st.onLock?.('');
+        if (st.peng) { st.peng = r; st.onPelanggaran?.(); }
+        peringatan(r);
+      }).catch(() => { /* jaringan putus: pelanggaran berikutnya tetap dicoba */ });
+  };
+  const peringatan = r => {
+    const sisa = r.batas ? r.batas - r.pelanggaran : 0;
+    openModal({ title: 'Peringatan', body: `<p style="margin-bottom:18px"><b>Anda meninggalkan halaman ujian.</b><br>Kejadian ini tercatat dan terlihat oleh pengawas` +
+      (r.batas ? ` (${r.pelanggaran} dari ${r.batas}). ${sisa <= 1 ? '<b>Sekali lagi, ujian Anda dikunci</b> dan harus dibuka pengawas.' : `Setelah ${sisa} kali lagi, ujian dikunci.`}` : '.') +
+      `<br><br>Tetap di halaman ini sampai selesai: jangan membuka aplikasi lain, tab lain, atau notifikasi.</p>
+      <div class="sheet-foot"><button type="button" class="btn" data-act="closeModal">Mengerti</button></div>` });
+  };
+  const pergi = jenis => {
+    if (!aktif()) return lepas();
+    if (g.away) return;
+    g.away = Date.now(); g.jenis = jenis; g.reported = false;
+    g.t = setTimeout(() => { if (g.away && aktif()) lapor(g.jenis, (Date.now() - g.away) / 1000); }, 2000);
+  };
+  // fokus kembali ke jendela = sudah kembali; halaman terlihat lagi tetapi jendela lain masih di depan = belum
+  const kembali = e => {
+    if (!aktif()) return lepas();
+    if (!g.away || document.hidden || (e?.type !== 'focus' && !document.hasFocus())) return;
+    clearTimeout(g.t);
+    const detik = (Date.now() - g.away) / 1000;
+    g.away = 0;
+    if (!g.reported && detik >= 2) lapor(g.jenis, detik); // HP membekukan halaman saat di latar: lapor saat kembali
+  };
+  const onVis = () => document.hidden ? pergi('keluar') : kembali();
+  const onBlur = () => pergi('keluar');
+  const onFs = () => {
+    if (!aktif()) return lepas();
+    const bar = $('#fsBar');
+    if (bar) bar.hidden = !!document.fullscreenElement;
+    if (!document.fullscreenElement && g.fs && !g.away) lapor('layar_penuh', 0);
+    g.fs = !!document.fullscreenElement;
+  };
+  const larang = e => {
+    if (!aktif()) return lepas();
+    if (e.target.closest?.('input[type=text],textarea')) return;
+    e.preventDefault();
+    if (e.type !== 'contextmenu') toast('Menyalin soal tidak diizinkan selama ujian.', 'bad');
+  };
+  const tombol = e => {
+    if (!aktif()) return lepas();
+    if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'v', 'p', 's', 'a', 'u'].includes(e.key.toLowerCase())) { e.preventDefault(); }
+  };
+  const evs = [[document, 'visibilitychange', onVis], [window, 'blur', onBlur], [window, 'focus', kembali], [document, 'fullscreenchange', onFs],
+    [document, 'copy', larang], [document, 'cut', larang], [document, 'paste', larang], [document, 'contextmenu', larang], [document, 'keydown', tombol]];
+  function lepas() {
+    evs.forEach(([t, n, f]) => t.removeEventListener(n, f));
+    clearTimeout(g.t);
+    document.body.classList.remove('ujian-aman');
+    $('#ujianWm')?.remove();
+    if (document.fullscreenElement && st.sent) document.exitFullscreen?.().catch(() => {});
+  }
+  evs.forEach(([t, n, f]) => t.addEventListener(n, f));
+  document.body.classList.add('ujian-aman');
+  const wm = document.createElement('div');
+  wm.id = 'ujianWm'; wm.className = 'ujian-wm'; wm.setAttribute('aria-hidden', 'true');
+  wm.innerHTML = Array(80).fill(`<span>${esc(S.user.nama_lengkap)} · ${esc(S.user.username)}</span>`).join('');
+  $('#ujianWm')?.remove();
+  document.body.appendChild(wm);
+  g.fs = !!document.fullscreenElement;
+  if (fullscreen && document.fullscreenEnabled) {
+    const bar = $('#fsBar');
+    if (bar) bar.hidden = g.fs;
+  }
+  st.lepasGuard = lepas;
+  return g;
+}
+// catatan pelanggaran untuk guru/pengawas (tooltip)
+const jenisPel = { keluar: 'meninggalkan halaman', layar_penuh: 'keluar layar penuh', salin: 'menyalin' };
+const catatanPel = js => { try { return JSON.parse(js || '[]').map(c => `${fmtDT(c.w)} · ${jenisPel[c.j] || c.j}${c.d ? ` ${c.d} detik` : ''}`).join('\n'); } catch { return ''; } };
+// layar penuh harus diminta dari klik pengguna (tombol "Mulai ujian" / "Layar penuh")
+const masukLayarPenuh = () => { if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); };
 function examResultHtml(title, skor, [page, label]) {
   return `<div class="card" style="max-width:480px;margin:40px auto;text-align:center;padding:32px">
     <div class="stat" style="justify-content:center;border:0;box-shadow:none"><div class="ic">${ico('check')}</div></div>

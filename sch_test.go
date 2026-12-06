@@ -57,8 +57,9 @@ func newEnv(t *testing.T) *env {
 }
 
 type client struct {
-	e  *env
-	hc *http.Client
+	e         *env
+	hc        *http.Client
+	perangkat string // header X-Perangkat (sidik perangkat ujian)
 }
 
 func (e *env) anon() *client {
@@ -86,6 +87,9 @@ func (c *client) raw(method, path string, body any, csrf bool) (int, []byte) {
 	req.Header.Set("Content-Type", "application/json")
 	if csrf {
 		req.Header.Set("X-SCH", "1")
+	}
+	if c.perangkat != "" {
+		req.Header.Set("X-Perangkat", c.perangkat)
 	}
 	res, err := c.hc.Do(req)
 	if err != nil {

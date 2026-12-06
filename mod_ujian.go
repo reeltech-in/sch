@@ -156,7 +156,7 @@ const pesertaSQL = `((u.status='aktif' AND u.kelas_id IN (SELECT value FROM json
 
 func apiCBTList(c *Ctx) error {
 	base := `SELECT e.id, e.judul, e.mapel, e.kelas_ids, e.mulai, e.selesai, e.durasi_menit, e.jumlah_opsi, e.acak_soal, e.acak_opsi,
-		e.tampil_nilai, e.created_by, g.nama_lengkap AS pembuat,
+		e.tampil_nilai, e.batas_pelanggaran, e.kunci_perangkat, e.created_by, g.nama_lengkap AS pembuat,
 		(SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id=e.id) AS jumlah_soal`
 	switch c.U.Role {
 	case "siswa":
@@ -205,6 +205,9 @@ func apiCBTSave(c *Ctx) error {
 		AcakOpsi    bool    `json:"acak_opsi"`
 		Token       *string `json:"token"`
 		TampilNilai bool    `json:"tampil_nilai"`
+		// pengaman (ujian_pengaman.go); kosong = biarkan/bawaan
+		BatasPelanggaran *int  `json:"batas_pelanggaran"`
+		KunciPerangkat   *bool `json:"kunci_perangkat"`
 	}
 	if err := c.Bind(&in); err != nil {
 		return err
@@ -237,6 +240,16 @@ func apiCBTSave(c *Ctx) error {
 	if in.JumlahOpsi < 2 || in.JumlahOpsi > 5 {
 		in.JumlahOpsi = 4
 	}
+	var batas, kunciDev any
+	if in.BatasPelanggaran != nil {
+		if *in.BatasPelanggaran < 0 || *in.BatasPelanggaran > 20 {
+			return bad("Batas pelanggaran harus 0 sampai 20 (0 = hanya dicatat, tidak dikunci).")
+		}
+		batas = *in.BatasPelanggaran
+	}
+	if in.KunciPerangkat != nil {
+		kunciDev = b2i(*in.KunciPerangkat)
+	}
 	kb, _ := json.Marshal(in.KelasIDs)
 	tok := str(in.Token)
 	if tok != nil {
@@ -246,11 +259,12 @@ func apiCBTSave(c *Ctx) error {
 		if err := opsiCukup(c, "exam_questions", "exam_id", id, in.JumlahOpsi); err != nil {
 			return err
 		}
-		_, err = c.A.db.Exec(`UPDATE exams SET judul=?, mapel=?, kelas_ids=?, mulai=?, selesai=?, durasi_menit=?, jumlah_opsi=?, acak_soal=?, acak_opsi=?, token=?, tampil_nilai=? WHERE id=?`,
-			judul, str(in.Mapel), string(kb), mulai, selesai, in.DurasiMenit, in.JumlahOpsi, b2i(in.AcakSoal), b2i(in.AcakOpsi), tok, b2i(in.TampilNilai), id)
+		_, err = c.A.db.Exec(`UPDATE exams SET judul=?, mapel=?, kelas_ids=?, mulai=?, selesai=?, durasi_menit=?, jumlah_opsi=?, acak_soal=?, acak_opsi=?, token=?, tampil_nilai=?,
+			batas_pelanggaran=COALESCE(?, batas_pelanggaran), kunci_perangkat=COALESCE(?, kunci_perangkat) WHERE id=?`,
+			judul, str(in.Mapel), string(kb), mulai, selesai, in.DurasiMenit, in.JumlahOpsi, b2i(in.AcakSoal), b2i(in.AcakOpsi), tok, b2i(in.TampilNilai), batas, kunciDev, id)
 	} else {
-		_, err = c.A.db.Exec(`INSERT INTO exams (judul, mapel, kelas_ids, mulai, selesai, durasi_menit, jumlah_opsi, acak_soal, acak_opsi, token, tampil_nilai, created_by, created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, judul, str(in.Mapel), string(kb), mulai, selesai, in.DurasiMenit, in.JumlahOpsi, b2i(in.AcakSoal), b2i(in.AcakOpsi), tok, b2i(in.TampilNilai), c.U.ID, nowStr())
+		_, err = c.A.db.Exec(`INSERT INTO exams (judul, mapel, kelas_ids, mulai, selesai, durasi_menit, jumlah_opsi, acak_soal, acak_opsi, token, tampil_nilai, batas_pelanggaran, kunci_perangkat, created_by, created_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,3),COALESCE(?,1),?,?)`, judul, str(in.Mapel), string(kb), mulai, selesai, in.DurasiMenit, in.JumlahOpsi, b2i(in.AcakSoal), b2i(in.AcakOpsi), tok, b2i(in.TampilNilai), batas, kunciDev, c.U.ID, nowStr())
 	}
 	if err != nil {
 		return err
@@ -377,7 +391,8 @@ func apiCBTHasil(c *Ctx) error {
 	var kelas string
 	c.A.db.QueryRow(`SELECT kelas_ids FROM exams WHERE id=?`, id).Scan(&kelas)
 	// peserta = siswa kelas tersebut, termasuk yang sudah naik kelas (riwayat), atau siapa pun yang punya attempt
-	rows, err := c.list(`SELECT u.id AS siswa_id, u.username, u.nama_lengkap, k.nama AS kelas_nama, t.id AS attempt_id, t.selesai, t.skor, t.started_at, t.submitted_at
+	rows, err := c.list(`SELECT u.id AS siswa_id, u.username, u.nama_lengkap, k.nama AS kelas_nama, t.id AS attempt_id, t.selesai, t.skor, t.started_at, t.submitted_at,
+		t.pelanggaran, t.terkunci, t.catatan, t.aktif_at, (COALESCE(t.perangkat,'')<>'') AS ada_perangkat
 		FROM users u LEFT JOIN classes k ON k.id=u.kelas_id LEFT JOIN exam_attempts t ON t.siswa_id=u.id AND t.exam_id=?
 		WHERE u.role='siswa' AND (`+pesertaSQL+` OR EXISTS (SELECT 1 FROM exam_attempts x WHERE x.siswa_id=u.id AND x.exam_id=?))
 		ORDER BY k.nama, u.nama_lengkap`, id, kelas, kelas, id)
@@ -416,14 +431,15 @@ type examRow struct {
 	durasi, jopsi                   int
 	acakSoal, acakOpsi, tampil      bool
 	token                           sql.NullString
+	kunciPerangkat                  int
 }
 
 func (c *Ctx) loadExam(id int64) (*examRow, error) {
 	e := &examRow{}
 	var as, ao, tn int
 	// baca saja: lewat kumpulan pembaca, agar 400 siswa yang mulai bersamaan tidak antre di koneksi tulis
-	err := c.A.reader().QueryRow(`SELECT judul, kelas_ids, mulai, selesai, durasi_menit, jumlah_opsi, acak_soal, acak_opsi, tampil_nilai, token FROM exams WHERE id=?`, id).
-		Scan(&e.judul, &e.kelasIDs, &e.mulai, &e.selesai, &e.durasi, &e.jopsi, &as, &ao, &tn, &e.token)
+	err := c.A.reader().QueryRow(`SELECT judul, kelas_ids, mulai, selesai, durasi_menit, jumlah_opsi, acak_soal, acak_opsi, tampil_nilai, token, kunci_perangkat FROM exams WHERE id=?`, id).
+		Scan(&e.judul, &e.kelasIDs, &e.mulai, &e.selesai, &e.durasi, &e.jopsi, &as, &ao, &tn, &e.token, &e.kunciPerangkat)
 	// pesan jelas untuk siswa (mis. halaman ujian lama masih terbuka setelah guru menghapus ujiannya)
 	tidakAda := apiErr{404, "Ujian ini tidak tersedia: sudah dihapus guru atau bukan untuk kelas Anda."}
 	if err == sql.ErrNoRows {
@@ -481,13 +497,23 @@ func newAttempt(c *Ctx, e *examRow, id int64, token string) (*cbtAttempt, error)
 	}
 	ub, _ := json.Marshal(qids)
 	ob, _ := json.Marshal(om)
-	if _, err := c.A.db.Exec(`INSERT INTO exam_attempts (exam_id, siswa_id, started_at, urutan, opsi_map) VALUES (?,?,?,?,?)
-		ON CONFLICT (exam_id, siswa_id) DO NOTHING`, id, c.U.ID, nowStr(), string(ub), string(ob)); err != nil {
+	var dev any
+	if d := perangkatID(c); d != "" && e.kunciPerangkat == 1 {
+		dev = d
+	}
+	if _, err := c.A.db.Exec(`INSERT INTO exam_attempts (exam_id, siswa_id, started_at, urutan, opsi_map, perangkat, aktif_at) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT (exam_id, siswa_id) DO NOTHING`, id, c.U.ID, nowStr(), string(ub), string(ob), dev, nowStr()); err != nil {
 		return nil, err
 	}
 	at := &cbtAttempt{}
-	if err := c.A.db.QueryRow(`SELECT started_at, urutan, opsi_map, jawaban FROM exam_attempts WHERE exam_id=? AND siswa_id=?`, id, c.U.ID).
-		Scan(&at.started, &at.urutan, &at.omap, &at.jawaban); err != nil {
+	var terkunci int
+	var perangkat sql.NullString
+	if err := c.A.db.QueryRow(`SELECT started_at, urutan, opsi_map, jawaban, terkunci, perangkat FROM exam_attempts WHERE exam_id=? AND siswa_id=?`, id, c.U.ID).
+		Scan(&at.started, &at.urutan, &at.omap, &at.jawaban, &terkunci, &perangkat); err != nil {
+		return nil, err
+	}
+	// klik ganda dari dua perangkat: yang menang menyimpan perangkatnya, yang lain ditolak
+	if err := pengamanCBT(c, e.kunciPerangkat, terkunci, perangkat); err != nil {
 		return nil, err
 	}
 	return at, nil
@@ -562,12 +588,23 @@ func apiCBTStart(c *Ctx) error {
 		return err
 	}
 	at := &cbtAttempt{}
-	var done int
-	err = c.A.reader().QueryRow(`SELECT started_at, selesai, urutan, opsi_map, jawaban FROM exam_attempts WHERE exam_id=? AND siswa_id=?`, id, c.U.ID).
-		Scan(&at.started, &done, &at.urutan, &at.omap, &at.jawaban)
+	var done, terkunci int
+	var perangkat sql.NullString
+	err = c.A.reader().QueryRow(`SELECT started_at, selesai, urutan, opsi_map, jawaban, terkunci, perangkat FROM exam_attempts WHERE exam_id=? AND siswa_id=?`, id, c.U.ID).
+		Scan(&at.started, &done, &at.urutan, &at.omap, &at.jawaban, &terkunci, &perangkat)
 	switch {
 	case err == nil && done == 1:
 		return bad("Ujian ini sudah Anda kerjakan.")
+	case err == nil:
+		// melanjutkan: tolak bila terkunci / perangkat lain; attempt yang baru dibuka pengawas diikat ke perangkat ini
+		if err := pengamanCBT(c, e.kunciPerangkat, terkunci, perangkat); err != nil {
+			return err
+		}
+		if e.kunciPerangkat == 1 && perangkat.String == "" {
+			if err := klaimPerangkat(c, id); err != nil {
+				return err
+			}
+		}
 	case err == sql.ErrNoRows:
 		if at, err = newAttempt(c, e, id, in.Token); err != nil {
 			return err
@@ -591,6 +628,7 @@ func apiCBTStart(c *Ctx) error {
 		"sisa_detik": math.Max(0, math.Floor(time.Until(end).Seconds())),
 		"questions":  qs,
 		"answers":    answers,
+		"pengaman":   pengamanInfo(c, id),
 	})
 }
 
@@ -636,16 +674,21 @@ func apiCBTSaveAnswers(c *Ctx) error {
 		return err
 	}
 	var omap, started, durasi, selesai string
-	var done int
-	if err := c.A.db.QueryRow(`SELECT t.opsi_map, t.selesai, t.started_at, e.durasi_menit, e.selesai FROM exam_attempts t JOIN exams e ON e.id=t.exam_id
-		WHERE t.exam_id=? AND t.siswa_id=?`, id, c.U.ID).Scan(&omap, &done, &started, &durasi, &selesai); err != nil || done == 1 {
+	var done, kunciDev, terkunci int
+	var perangkat sql.NullString
+	if err := c.A.db.QueryRow(`SELECT t.opsi_map, t.selesai, t.started_at, e.durasi_menit, e.selesai, e.kunci_perangkat, t.terkunci, t.perangkat
+		FROM exam_attempts t JOIN exams e ON e.id=t.exam_id
+		WHERE t.exam_id=? AND t.siswa_id=?`, id, c.U.ID).Scan(&omap, &done, &started, &durasi, &selesai, &kunciDev, &terkunci, &perangkat); err != nil || done == 1 {
 		return bad("Ujian tidak sedang berlangsung.")
+	}
+	if err := pengamanCBT(c, kunciDev, terkunci, perangkat); err != nil {
+		return err
 	}
 	if time.Now().After(examDeadline(started, durasi, selesai)) {
 		return bad("Waktu ujian sudah habis. Jawaban terakhir yang tersimpan akan dinilai.")
 	}
 	jb, _ := json.Marshal(toOriginal(in.Answers, omap))
-	if _, err := c.A.db.Exec(`UPDATE exam_attempts SET jawaban=? WHERE exam_id=? AND siswa_id=? AND selesai=0`, string(jb), id, c.U.ID); err != nil {
+	if _, err := c.A.db.Exec(`UPDATE exam_attempts SET jawaban=?, aktif_at=? WHERE exam_id=? AND siswa_id=? AND selesai=0 AND terkunci=0`, string(jb), nowStr(), id, c.U.ID); err != nil {
 		return err
 	}
 	return c.OK()
@@ -666,8 +709,11 @@ func apiCBTSubmit(c *Ctx) error {
 	defer tx.Rollback()
 	var aid int64
 	var omap, saved, started, durasi, selesai, urutan string
-	if err := tx.QueryRow(`SELECT t.id, t.opsi_map, t.jawaban, t.started_at, e.durasi_menit, e.selesai, t.urutan FROM exam_attempts t JOIN exams e ON e.id=t.exam_id
-		WHERE t.exam_id=? AND t.siswa_id=? AND t.selesai=0`, id, c.U.ID).Scan(&aid, &omap, &saved, &started, &durasi, &selesai, &urutan); err != nil {
+	var kunciDev, terkunci int
+	var perangkat sql.NullString
+	if err := tx.QueryRow(`SELECT t.id, t.opsi_map, t.jawaban, t.started_at, e.durasi_menit, e.selesai, t.urutan, e.kunci_perangkat, t.terkunci, t.perangkat
+		FROM exam_attempts t JOIN exams e ON e.id=t.exam_id
+		WHERE t.exam_id=? AND t.siswa_id=? AND t.selesai=0`, id, c.U.ID).Scan(&aid, &omap, &saved, &started, &durasi, &selesai, &urutan, &kunciDev, &terkunci, &perangkat); err != nil {
 		// sudah ditutup (dinilai otomatis karena waktu habis saat HP offline, atau terkirim dari tab lain):
 		// kirim ulang dari HP tidak boleh gagal terus — tampilkan nilai yang tersimpan
 		var skor sql.NullFloat64
@@ -680,6 +726,9 @@ func apiCBTSubmit(c *Ctx) error {
 			return c.JSON(map[string]any{"skor": skor.Float64})
 		}
 		return bad("Ujian belum dimulai atau sudah dikirim.")
+	}
+	if err := pengamanCBT(c, kunciDev, terkunci, perangkat); err != nil {
+		return err
 	}
 	ans := toOriginal(in.Answers, omap)
 	if time.Now().After(examDeadline(started, durasi, selesai)) {

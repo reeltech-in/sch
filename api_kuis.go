@@ -193,7 +193,7 @@ func apiAttempts(c *Ctx) error {
 	if !c.canManage(c.courseOf("quizzes", id)) {
 		return forbidden()
 	}
-	rows, err := c.list(`SELECT t.id, t.siswa_id, t.skor, t.started_at, t.submitted_at, t.selesai, u.nama_lengkap, u.username
+	rows, err := c.list(`SELECT t.id, t.siswa_id, t.skor, t.started_at, t.submitted_at, t.selesai, t.pelanggaran, t.catatan, u.nama_lengkap, u.username
 		FROM quiz_attempts t JOIN users u ON u.id=t.siswa_id WHERE t.quiz_id=? ORDER BY u.nama_lengkap`, id)
 	if err != nil {
 		return err

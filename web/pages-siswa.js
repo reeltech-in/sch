@@ -123,7 +123,7 @@ async function siswaKuis() {
     </tbody></table></div>` : `<div class="card">${empty('Belum ada kuis.', 'quiz')}</div>`);
 }
 ACT.kuisStart = async el => {
-  if (el.dataset.lanjut !== '1' && !(await confirmBox(`Mulai <b>${esc(el.dataset.judul)}</b>? Waktu ${esc(el.dataset.durasi)} menit langsung berjalan dan kuis hanya bisa dikerjakan satu kali.`, 'Mulai', ''))) return;
+  if (el.dataset.lanjut !== '1' && !(await confirmBox(`Mulai <b>${esc(el.dataset.judul)}</b>? Waktu ${esc(el.dataset.durasi)} menit langsung berjalan dan kuis hanya bisa dikerjakan satu kali.<br><br>Meninggalkan halaman kuis (membuka aplikasi/tab lain) tercatat dan terlihat oleh guru.`, 'Mulai', ''))) return;
   go('ujian', { id: el.dataset.id });
 };
 
@@ -137,6 +137,7 @@ async function siswaUjian(p) {
   S.ujian = { qid, key, end, total: r.questions.length, sent: false };
   S.after = () => {
     examTimer(S.ujian, { timerSel: '#timer', lowAt: 60, submit: submitUjian });
+    examGuard(S.ujian, { url: `/quizzes/${qid}/pelanggaran`, root: '#ujian' });
     updateAnswered();
   };
   return `<div class="quiz-head"><div><b>${esc(r.quiz.judul)}</b><small class="muted" style="display:block" id="answered"></small></div>

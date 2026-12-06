@@ -29,8 +29,8 @@ const randToken = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b 
 ACT.cbtForm = async el => {
   const mapel = await mapelOpts();
   const x = el.dataset.id ? { ...S.cbtList[el.dataset.id], kelas_ids: JSON.parse(S.cbtList[el.dataset.id].kelas_ids) }
-    : { mapel: mapelAwal(), durasi_menit: 90, jumlah_opsi: 4, acak_soal: 1, acak_opsi: 1, tampil_nilai: 1, token: randToken(), kelas_ids: [] };
-  x.acak_soal = !!x.acak_soal; x.acak_opsi = !!x.acak_opsi; x.tampil_nilai = !!x.tampil_nilai;
+    : { mapel: mapelAwal(), durasi_menit: 90, jumlah_opsi: 4, acak_soal: 1, acak_opsi: 1, tampil_nilai: 1, token: randToken(), kelas_ids: [], batas_pelanggaran: 3, kunci_perangkat: 1 };
+  x.acak_soal = !!x.acak_soal; x.acak_opsi = !!x.acak_opsi; x.tampil_nilai = !!x.tampil_nilai; x.kunci_perangkat = !!x.kunci_perangkat;
   openForm({
     title: x.id ? 'Ubah ujian' : 'Buat ujian CBT', values: x, wide: true,
     fields: [[{ n: 'judul', l: 'Nama ujian', req: true, ph: 'PTS Ganjil Matematika' }, { n: 'mapel', l: 'Mata pelajaran', t: 'combo', o: mapel }],
@@ -39,9 +39,13 @@ ACT.cbtForm = async el => {
       [{ n: 'durasi_menit', l: 'Durasi (menit)', t: 'number', min: 1, max: 600, req: true }, { n: 'jumlah_opsi', l: 'Jumlah pilihan', t: 'select', o: [[2, '2 (A–B)'], [3, '3 (A–C)'], [4, '4 (A–D)'], [5, '5 (A–E)']] }],
       { n: 'token', l: 'Token ujian', ph: 'Kosongkan jika tanpa token', hint: 'Token dibacakan pengawas saat ujian dimulai, agar siswa tidak mengerjakan dari luar ruang.' },
       { n: 'acak_soal', l: 'Acak urutan soal untuk tiap siswa', t: 'check' }, { n: 'acak_opsi', l: 'Acak urutan pilihan jawaban', t: 'check' },
-      { n: 'tampil_nilai', l: 'Tampilkan nilai ke siswa setelah selesai', t: 'check' }],
+      { n: 'tampil_nilai', l: 'Tampilkan nilai ke siswa setelah selesai', t: 'check' },
+      { n: 'kunci_perangkat', l: 'Kunci ke satu perangkat (login dari HP/komputer lain ditolak sampai pengawas membuka kunci)', t: 'check' },
+      { n: 'batas_pelanggaran', l: 'Kunci ujian setelah siswa meninggalkan halaman ujian sebanyak', t: 'select',
+        o: [[0, 'Jangan dikunci, hanya dicatat'], [1, '1 kali'], [2, '2 kali'], [3, '3 kali (disarankan)'], [5, '5 kali'], [10, '10 kali']],
+        hint: 'Pindah aplikasi/tab, membuka notifikasi, layar terbagi, atau keluar layar penuh lebih dari 2 detik dihitung sebagai meninggalkan halaman. Pengawas melihat semuanya di menu Hasil.' }],
     onSubmit: v => {
-      const body = { ...v, kelas_ids: v.kelas_ids.map(Number), jumlah_opsi: Number(v.jumlah_opsi) };
+      const body = { ...v, kelas_ids: v.kelas_ids.map(Number), jumlah_opsi: Number(v.jumlah_opsi), batas_pelanggaran: Number(v.batas_pelanggaran) };
       return x.id ? PUT('/cbt/' + x.id, body) : POST('/cbt', body);
     },
   });
@@ -102,22 +106,37 @@ ACT.cbtImport = el => {
 
 ACT.cbtHasil = el => {
   const x = S.cbtList[el.dataset.id];
-  openModal({
+  const m = openModal({
     title: 'Hasil: ' + x.judul, wide: true,
     builder: async () => {
       const rows = await GET(`/cbt/${x.id}/hasil`);
       const done = rows.filter(r => r.selesai);
       const avg = done.length ? done.reduce((s, r) => s + r.skor, 0) / done.length : null;
       S.cbtHasil = { x, rows };
-      return `<div class="stats">${stat('users', done.length + '/' + rows.length, 'Selesai')}${stat('chart', fmtN(avg), 'Rata-rata')}${stat('check', done.length ? fmtN(Math.max(...done.map(r => r.skor))) : '–', 'Tertinggi')}</div>
+      const kunci = rows.filter(r => r.terkunci && !r.selesai).length;
+      return `<div class="stats">${stat('users', done.length + '/' + rows.length, 'Selesai')}${stat('chart', fmtN(avg), 'Rata-rata')}${stat('check', done.length ? fmtN(Math.max(...done.map(r => r.skor))) : '–', 'Tertinggi')}${stat('lock', kunci, 'Terkunci')}</div>
         <div class="acts" style="margin-bottom:10px">${btn('Unduh CSV', 'cbtCSV', {}, 'ghost sm', 'download')}${btn('Cetak', 'cbtPrint', {}, 'ghost sm', 'print')}</div>
-        <div class="tw"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th class="n">Nilai</th><th></th></tr></thead><tbody>
+        <div class="tw"><table><thead><tr><th>Siswa</th><th>Kelas</th><th>Status</th><th class="n">Keluar halaman</th><th class="n">Nilai</th><th></th></tr></thead><tbody>
         ${rows.map(r => `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted">${esc(r.username)}</small></td><td>${esc(r.kelas_nama)}</td>
-          <td>${!r.attempt_id ? tag('Belum') : r.selesai ? tag('Selesai · ' + fmtDT(r.submitted_at), 'ok') : tag('Mengerjakan', 'info')}</td>
-          <td class="n"><b>${r.selesai ? fmtN(r.skor) : '–'}</b></td><td>${r.attempt_id ? btn('Ulang', 'cbtReset', { id: r.attempt_id, nama: r.nama_lengkap }, 'ghost sm') : ''}</td></tr>`).join('')}
-        </tbody></table></div><p class="muted" style="font-size:12px;margin-top:8px">"Ulang" menghapus pekerjaan siswa agar bisa mengerjakan kembali (mis. komputer mati).</p>`;
+          <td>${!r.attempt_id ? tag('Belum') : r.selesai ? tag('Selesai · ' + fmtDT(r.submitted_at), 'ok') : r.terkunci ? tag('Terkunci', 'bad') : tag('Mengerjakan', 'info')}
+            ${r.attempt_id && !r.selesai && r.aktif_at ? `<small class="muted">aktif ${fmtDT(r.aktif_at)}</small>` : ''}</td>
+          <td class="n">${r.pelanggaran ? `<span title="${esc(catatanPel(r.catatan))}" style="cursor:help">${tag(r.pelanggaran + '×', r.pelanggaran >= 3 ? 'bad' : 'warn')}</span>` : r.attempt_id ? '0' : '–'}</td>
+          <td class="n"><b>${r.selesai ? fmtN(r.skor) : '–'}</b></td>
+          <td><div class="acts">${r.attempt_id && !r.selesai && (r.terkunci || r.ada_perangkat) ? btn('Buka kunci', 'cbtBuka', { id: r.attempt_id, nama: r.nama_lengkap, kunci: r.terkunci ? 1 : 0 }, r.terkunci ? 'sm' : 'ghost sm', 'lock') : ''}
+            ${r.attempt_id ? btn('Ulang', 'cbtReset', { id: r.attempt_id, nama: r.nama_lengkap }, 'ghost sm') : ''}</div></td></tr>`).join('')}
+        </tbody></table></div><p class="muted" style="font-size:12px;margin-top:8px">Diperbarui otomatis tiap 10 detik. Arahkan kursor ke angka "Keluar halaman" untuk melihat waktunya.
+        "Buka kunci" membuka ujian yang terkunci dan mengizinkan siswa pindah perangkat (mis. HP mati); jawaban tetap tersimpan.
+        "Ulang" menghapus pekerjaan siswa agar bisa mengerjakan dari awal.</p>`;
     },
   });
+  // pantauan pengawas: segarkan selama jendela terbuka (berhenti saat ada jendela konfirmasi di atasnya)
+  const t = setInterval(() => { if (!document.body.contains(m.el)) return clearInterval(t); if (MODALS.at(-1) === m) refreshModal(m); }, 10000);
+};
+ACT.cbtBuka = async el => {
+  const msg = el.dataset.kunci === '1' ? `Buka kunci ujian <b>${esc(el.dataset.nama)}</b>? Siswa bisa melanjutkan dari perangkat mana pun; hitungan meninggalkan halaman dimulai lagi dari nol.`
+    : `Lepas kunci perangkat <b>${esc(el.dataset.nama)}</b>? Pakai bila siswa harus pindah perangkat (mis. HP mati). Perangkat pertama yang membuka ujian berikutnya akan terkunci lagi.`;
+  if (!(await confirmBox(msg, 'Buka kunci', ''))) return;
+  try { await POST(`/cbt-attempt/${el.dataset.id}/buka`); toast('Kunci dibuka. Minta siswa menekan "Coba lagi".'); await afterSave(); } catch (e) { toast(e.message, 'bad'); }
 };
 ACT.cbtReset = el => del('/cbt-attempt/' + el.dataset.id, `Hapus pekerjaan <b>${esc(el.dataset.nama)}</b> agar bisa mengulang?`, 'Pekerjaan dihapus.');
 ACT.cbtCSV = () => { const { x, rows } = S.cbtHasil; downloadText(`hasil-${x.judul}.csv`.replace(/\s+/g, '-'), toCSV([['No', 'Nama', 'NIS', 'Kelas', 'Nilai'], ...rows.map((r, i) => [i + 1, r.nama_lengkap, r.username, r.kelas_nama, r.selesai ? fmtN(r.skor) : ''])])); };
@@ -140,7 +159,9 @@ async function siswaCBT() {
       : `<div class="card">${empty('Belum ada ujian untuk kelas Anda.', 'quiz')}</div>`);
 }
 ACT.cbtGo = async el => {
-  if (el.dataset.lanjut !== '1' && !(await confirmBox(`Mulai <b>${esc(el.dataset.judul)}</b>? Waktu ${esc(el.dataset.durasi)} menit berjalan sejak Anda mulai dan tetap berjalan walau halaman ditutup.`, 'Mulai', ''))) return;
+  if (el.dataset.lanjut !== '1' && !(await confirmBox(`Mulai <b>${esc(el.dataset.judul)}</b>? Waktu ${esc(el.dataset.durasi)} menit berjalan sejak Anda mulai dan tetap berjalan walau halaman ditutup.<br><br>
+    Ujian ini diawasi: <b>meninggalkan halaman ujian</b> (membuka aplikasi/tab lain atau notifikasi) tercatat dan terlihat oleh pengawas, dan bisa membuat ujian Anda dikunci.`, 'Mulai', ''))) return;
+  masukLayarPenuh();
   go('cbtujian', { id: el.dataset.id });
 };
 
@@ -151,6 +172,7 @@ async function pageCBTUjian(p) {
   try { r = await POST(`/cbt/${id}/start`, { token: S.cbtTok[id] || '' }); }
   catch (e) {
     if (isAbort(e)) throw e;
+    if (e.status === 423) return cbtKunciHtml(e.message);
     // ujian dihapus/ditutup/sudah dikerjakan/belum dibuka: tampilkan alasannya + jalan kembali, bukan "Terjadi kendala"
     if (e.message !== 'TOKEN') return `<div class="card" style="max-width:460px;margin:40px auto;text-align:center;padding:28px">
       <div class="stat" style="justify-content:center;border:0;box-shadow:none"><div class="ic">${ico('quiz')}</div></div>
@@ -166,12 +188,14 @@ async function pageCBTUjian(p) {
   // kunci lokal per attempt (berubah bila guru menekan "Ulang"); jawaban di server selalu menang
   const key = `sch_cbt_${S.user.id}_${id}_${r.started_at || ''}`;
   const local = store.get(key) || {};
-  S.cbt = { id, key, qs: r.questions, ans: { ...(local.ans || {}), ...r.answers }, ragu: new Set(local.ragu || []), cur: 0, end: Date.now() + r.sisa_detik * 1000, sent: false, judul: r.exam.judul };
+  S.cbt = { id, key, qs: r.questions, ans: { ...(local.ans || {}), ...r.answers }, ragu: new Set(local.ragu || []), cur: 0, end: Date.now() + r.sisa_detik * 1000, sent: false, judul: r.exam.judul,
+    peng: r.pengaman || {}, onLock: cbtTerkunci, onPelanggaran: () => { if ($('#cbtNav')) renderCbt(); } };
   S.after = () => {
     renderCbt();
     examTimer(S.cbt, { timerSel: '#cbtTimer', lowAt: 300, submit: cbtSubmit });
+    examGuard(S.cbt, { url: `/cbt/${id}/pelanggaran`, root: '#cbtQ', fullscreen: true });
   };
-  return `<div class="cbt"><section class="card cbt-q" id="cbtQ"></section><aside class="card cbt-nav" id="cbtNav"></aside></div>`;
+  return (document.fullscreenEnabled ? `<div class="fs-bar" id="fsBar" hidden><span>Kerjakan ujian dalam layar penuh agar tidak terganggu.</span>${btn('Layar penuh', 'layarPenuh', {}, 'sm')}</div>` : '') + `<div class="cbt"><section class="card cbt-q" id="cbtQ"></section><aside class="card cbt-nav" id="cbtNav"></aside></div>`;
 }
 function renderCbt() {
   const c = S.cbt, q = c.qs[c.cur];
@@ -187,6 +211,7 @@ function renderCbt() {
   const answered = Object.keys(c.ans).filter(k => c.ans[k]).length;
   $('#cbtNav').innerHTML = `<b>${esc(c.judul)}</b><div class="timer" id="cbtTimer" style="font-size:28px;margin-top:6px">${cbtTimeText()}</div>
     <small class="muted">${answered} dari ${c.qs.length} dijawab</small>
+    ${c.peng.batas ? `<small class="muted" style="display:block">Meninggalkan halaman: ${c.peng.pelanggaran || 0} dari ${c.peng.batas}</small>` : ''}
     <div class="nums">${c.qs.map((x, i) => `<button type="button" data-act="cbtJump" data-i="${i}" class="${c.ragu.has(String(x.id)) ? 'ragu' : c.ans[x.id] ? 'ans' : ''} ${i === c.cur ? 'cur' : ''}" aria-label="Soal ${i + 1}">${i + 1}</button>`).join('')}</div>
     <div class="cbt-legend"><span><i style="background:var(--ok)"></i>Dijawab</span><span><i style="background:var(--accent)"></i>Ragu</span><span><i style="background:var(--surface-2);border:1px solid var(--border)"></i>Belum</span></div>
     <div style="margin-top:14px">${btn('Kirim jawaban', 'cbtFinish', {}, 'block', 'check')}</div>`;
@@ -197,7 +222,7 @@ function cbtPersist() {
   const c = S.cbt;
   store.set(c.key, { ans: c.ans, ragu: [...c.ragu] });
   clearTimeout(cbtSaveT);
-  cbtSaveT = setTimeout(() => POST(`/cbt/${c.id}/save`, { answers: c.ans }).catch(() => { /* coba lagi pada perubahan berikutnya */ }), 1200);
+  cbtSaveT = setTimeout(() => POST(`/cbt/${c.id}/save`, { answers: c.ans }).catch(e => { if (e.status === 423) cbtTerkunci(e.message); /* selain itu: coba lagi pada perubahan berikutnya */ }), 1200);
 }
 CHG.cbtPick = el => { const q = S.cbt.qs[S.cbt.cur]; S.cbt.ans[q.id] = el.value; cbtPersist(); renderCbt(); };
 CHG.cbtRagu = el => { const id = String(S.cbt.qs[S.cbt.cur].id); el.checked ? S.cbt.ragu.add(id) : S.cbt.ragu.delete(id); cbtPersist(); renderCbt(); };
@@ -209,6 +234,23 @@ ACT.cbtFinish = async () => {
   const msg = kosong ? `Masih ada <b>${kosong} soal</b> belum dijawab${c.ragu.size ? ` dan <b>${c.ragu.size}</b> ditandai ragu` : ''}. Tetap kirim?` : c.ragu.size ? `Ada <b>${c.ragu.size} soal</b> ditandai ragu-ragu. Tetap kirim?` : 'Kirim semua jawaban? Jawaban tidak bisa diubah lagi.';
   if (await confirmBox(msg, 'Kirim', '')) await cbtSubmit(false);
 };
+// ujian dikunci (terlalu sering meninggalkan halaman / dibuka di perangkat lain): hentikan, tunggu pengawas
+const cbtKunciHtml = msg => `<div class="card" style="max-width:480px;margin:40px auto;text-align:center;padding:28px">
+  <div class="stat" style="justify-content:center;border:0;box-shadow:none"><div class="ic">${ico('lock')}</div></div>
+  <h2>Ujian dikunci</h2><p class="muted" style="margin:6px 0 18px">${esc(msg)}</p>
+  <div class="acts" style="justify-content:center">${btn('Coba lagi', 'cbtCoba', {}, '')}${btn('Kembali ke daftar ujian', 'nav', { page: 'cbt' }, 'ghost')}</div></div>`;
+function cbtTerkunci(msg) {
+  const c = S.cbt;
+  if (!c || c.locked) return;
+  c.locked = true; c.sent = true; // hentikan jam & simpan otomatis; jawaban tetap di perangkat dan di server
+  clearTimeout(cbtSaveT);
+  if (S.timer) { clearInterval(S.timer); clearTimeout(S.timer); S.timer = null; }
+  c.lepasGuard?.();
+  store.set(c.key, { ans: c.ans, ragu: [...c.ragu] });
+  $('#main').innerHTML = cbtKunciHtml(msg || 'Ujian Anda dikunci karena terlalu sering meninggalkan halaman ujian. Panggil pengawas untuk membuka kunci. Jawaban yang sudah tersimpan tidak hilang.');
+}
+ACT.cbtCoba = () => refresh(false);
+ACT.layarPenuh = () => masukLayarPenuh();
 function cbtSubmit(auto) {
   clearTimeout(cbtSaveT); // simpan otomatis yang tertunda tidak perlu lagi: semua jawaban ikut dikirim
   return examSubmit(S.cbt, { url: `/cbt/${S.cbt.id}/submit`, answers: S.cbt.ans, auto, title: 'Ujian selesai', back: ['cbt', 'Kembali'] });

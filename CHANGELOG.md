@@ -8,6 +8,23 @@ Format versi: `MAYOR.MINOR.PERBAIKAN`
 Versi yang sedang berjalan terlihat di menu kiri aplikasi (bawah nama pengguna), di `GET /api/version`,
 di header respons `X-SCH-Version`, dan dengan perintah `sch-server -version`.
 
+## v1.30.0 — 2026-12-06 (Pengaman ujian: cegah kecurangan CBT & kuis)
+- **Kunci satu perangkat (CBT)**: ujian terikat ke HP/komputer yang pertama memulainya. Akun yang sama dibuka di
+  perangkat lain (joki, teman yang memakai akun) ditolak. Bila siswa memang pindah perangkat (HP mati), pengawas menekan
+  **Buka kunci** di menu Hasil. Jawaban tidak pernah hilang.
+- **Catat & kunci saat meninggalkan halaman ujian**: pindah aplikasi/tab, membuka notifikasi, layar terbagi, atau keluar
+  dari layar penuh lebih dari 2 detik tercatat (waktu & lamanya) dan terlihat oleh pengawas. Siswa mendapat peringatan
+  "1 dari 3"; setelah batas, ujian dikunci sampai pengawas membukanya. Batas diatur per ujian (bawaan 3 kali; 0 = hanya
+  dicatat).
+- **Pantauan pengawas**: menu Hasil CBT kini menampilkan status Mengerjakan/Terkunci, waktu terakhir aktif, jumlah
+  "keluar halaman" beserta rinciannya, dan diperbarui otomatis tiap 10 detik.
+- Selama ujian: teks soal tidak bisa dipilih/disalin/ditempel, klik kanan dan pintasan salin/cetak dimatikan, soal tidak
+  ikut tercetak, dan tanda air nama + NIS siswa tampil samar di layar (foto layar yang disebar terlihat asalnya).
+  Ujian CBT menawarkan layar penuh di komputer.
+- **Kuis mapel**: meninggalkan halaman kuis juga tercatat dan terlihat guru di daftar hasil (tanpa penguncian).
+- Catatan jujur: pengaman ini bekerja di tingkat browser. HP kedua atau foto layar tidak bisa dicegah aplikasi web mana
+  pun; tujuannya membuat kecurangan mudah terlihat oleh pengawas.
+
 ## v1.29.0 — 2026-11-25 (Backup lengkap & pemulihan, hasil audit ketahanan)
 - **Backup lengkap**: tombol baru di Pengaturan → Penyimpanan & backup mengunduh satu file **.zip** berisi database
   dan semua berkas (foto, berkas PPDB, gambar soal, e-book). Sebelumnya backup hanya berisi database, sehingga

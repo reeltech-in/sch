@@ -36,7 +36,7 @@ Buka `http://localhost:3220`. Akun contoh: guru `guru001` / `guru123`, siswa `si
 | **Absensi Harian** | scan kartu QR di gerbang (scanner USB / kamera HP), ceklist per kelas, absen selfie + lokasi, rekap bulanan cetak/CSV |
 | **Kartu Siswa** | kartu QR bertanda tangan digital (tidak bisa dipalsukan), cetak 10 kartu per A4 |
 | **Kalender Akademik** | agenda sekolah; hari libur otomatis ditandai di rekap absensi |
-| **Ujian CBT** | soal bergambar, acak soal & pilihan, token, jadwal buka–tutup, simpan otomatis, impor soal dari teks |
+| **Ujian CBT** | soal bergambar, acak soal & pilihan, token, jadwal buka–tutup, simpan otomatis, impor soal dari teks, pengaman ujian (kunci satu perangkat, catat & kunci saat siswa meninggalkan halaman, pantauan pengawas, tanda air, anti salin) |
 | **Manajemen Ujian** | ruang, bagi peserta otomatis (silang kelas), cetak kartu peserta, denah, daftar hadir, berita acara |
 | **Kelulusan** | pengumuman online dengan NISN + tanggal lahir, terbuka otomatis pada waktu yang ditentukan |
 | **Inventaris Sarpras** | KIB A–F lengkap, foto, kondisi, nilai aset, cetak KIB & label QR |
@@ -232,6 +232,8 @@ Semua data ada di folder `data/`: `sch.db` (database) dan `uploads/` (foto, berk
 - Semua aturan akses diperiksa di server: siswa hanya melihat kelasnya, guru hanya mapel/ujian miliknya.
   Modul yang dimatikan juga ditolak di server.
 - Kunci jawaban kuis/CBT tidak pernah dikirim ke siswa; nilai dihitung di server; waktu ujian dihitung server.
+- Pengaman ujian CBT: satu akun hanya bisa mengerjakan dari satu perangkat; meninggalkan halaman ujian tercatat dan
+  bisa mengunci ujian sampai dibuka pengawas (batas diatur per ujian).
 - Kartu QR siswa ditandatangani (HMAC) sehingga tidak bisa dibuat sendiri dari NIS teman.
 - File upload diperiksa jenis aslinya (JPG/PNG/WEBP/GIF/PDF) dan hanya bisa dibuka pengguna yang login. Berkas
   pendaftar PPDB (KK, akta) hanya bisa dibuka admin dan guru yang diberi tugas PPDB.

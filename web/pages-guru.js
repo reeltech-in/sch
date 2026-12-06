@@ -198,10 +198,11 @@ ACT.hasilOpen = el => {
       const avg = done.length ? done.reduce((s, a) => s + a.skor, 0) / done.length : null;
       return `<div class="stats">${stat('users', done.length + '/' + st.length, 'Sudah mengerjakan')}${stat('chart', fmtN(avg), 'Rata-rata skor')}
         ${stat('check', done.length ? fmtN(Math.max(...done.map(a => a.skor))) : '–', 'Skor tertinggi')}</div>
-      <div class="tw"><table><thead><tr><th>Siswa</th><th>Status</th><th class="n">Skor</th><th></th></tr></thead><tbody>
+      <div class="tw"><table><thead><tr><th>Siswa</th><th>Status</th><th class="n">Keluar halaman</th><th class="n">Skor</th><th></th></tr></thead><tbody>
       ${st.map(s => { const a = by[s.id];
         return `<tr><td><b>${esc(s.nama_lengkap)}</b><small class="muted">${esc(s.username)}</small></td>
         <td>${!a ? tag('Belum') : a.selesai ? tag('Selesai · ' + fmtDT(a.submitted_at), 'ok') : tag('Sedang mengerjakan', 'info')}</td>
+        <td class="n">${a && a.pelanggaran ? `<span title="${esc(catatanPel(a.catatan))}" style="cursor:help">${tag(a.pelanggaran + '×', a.pelanggaran >= 3 ? 'bad' : 'warn')}</span>` : a ? '0' : '–'}</td>
         <td class="n"><b>${a && a.selesai ? fmtN(a.skor) : '–'}</b></td>
         <td>${a ? `<div class="acts">${btn('Ulang', 'attemptReset', { id: a.id, nama: s.nama_lengkap }, 'ghost sm')}</div>` : ''}</td></tr>`; }).join('')}
       </tbody></table></div><p class="muted" style="margin-top:10px;font-size:13px">"Ulang" menghapus hasil siswa agar ia bisa mengerjakan kembali.</p>`;

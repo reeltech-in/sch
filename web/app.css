@@ -792,3 +792,12 @@ tr.f-off { display: none !important; }
 /* memuat di halaman yang sama (pindah tab/halaman): isi lama sedikit redup hanya bila lebih dari 120 ms, tanpa kedip */
 #main[aria-busy="true"] .set-body, #main[aria-busy="true"] .tw, #main[aria-busy="true"] .grid, #main[aria-busy="true"] .cols {
   opacity: .55; transition: opacity .15s ease .12s; }
+
+/* Pengaman ujian: tidak bisa memilih/menyalin teks, tanda air nama siswa, soal tidak ikut tercetak */
+body.ujian-aman main { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.ujian-aman main input, body.ujian-aman main textarea { -webkit-user-select: text; user-select: text; }
+.ujian-wm { position: fixed; inset: -30%; z-index: 30; pointer-events: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 70px 90px;
+  padding: 40px; transform: rotate(-24deg); opacity: .055; font-weight: 700; font-size: 17px; color: var(--text); overflow: hidden; white-space: nowrap; }
+.fs-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border: 1px solid var(--accent); font-size: 14px; }
+@media print { body.ujian-aman main, .ujian-wm { display: none !important; } }
