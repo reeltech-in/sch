@@ -56,8 +56,8 @@
     "hash": "0ae7ee529f75e652c86be8562d190bf1"
   },
   "mod_ujian.go": {
-    "mtime": 1795319293536.1206,
-    "hash": "43a60e4fc6816689e90f4fee46a52f9d"
+    "mtime": 1796537167864.771,
+    "hash": "c94038c3e84ed9cb87f77dbf9380d329"
   },
   "modules.go": {
     "mtime": 1795612598533.3982,
@@ -76,16 +76,16 @@
     "hash": "cb1e14e2eb27ebabfd99397a8fe5120d"
   },
   "web/app.js": {
-    "mtime": 1795613041165.7612,
-    "hash": "f393fa8b7ea4a96deb4de9864b5fd882"
+    "mtime": 1796537331482.9785,
+    "hash": "9895f365f3624bd54464b260af5e93c4"
   },
   "web/mod-ai.js": {
     "mtime": 1795319927251.7014,
     "hash": "97f9a9f95b63d7dfb9baf2120f4a7783"
   },
   "web/mod-audit.js": {
-    "mtime": 1795319293539.839,
-    "hash": "091166714ba20132c7f66db8853f94ca"
+    "mtime": 1796537046117.0876,
+    "hash": "b9b138d9047c322adb8f17cd8d70788f"
   },
   "web/mod-kesiswaan.js": {
     "mtime": 1795319293540.7883,
@@ -104,24 +104,24 @@
     "hash": "ee0f62e581094b2050e28da0628c77e2"
   },
   "web/pages-guru.js": {
-    "mtime": 1795319764030.083,
-    "hash": "f1b0dee986b40412bc29e2daa50ce73d"
+    "mtime": 1796537024198.129,
+    "hash": "955cf3dc456288c117e1c2f13f2222ec"
   },
   "web/pages-siswa.js": {
-    "mtime": 1795319764030.2812,
-    "hash": "8a959c163b7a043ef5d7e871e7de133e"
+    "mtime": 1796537024197.876,
+    "hash": "e8cf6477b0d69fa069408f3cb1603c7f"
   },
   "web/theme.js": {
     "mtime": 1795319293542.7607,
     "hash": "e23343d8c9827b32230cc0d7b142ab21"
   },
   "CHANGELOG.md": {
-    "mtime": 1795613459782.6594,
-    "hash": "60ad3d1b693e82a45ae33521fc44e0ed"
+    "mtime": 1796537391469.779,
+    "hash": "6cc3263a59e93b7ae0fbcbbf1be13fd2"
   },
   "README.md": {
-    "mtime": 1795613459781.7605,
-    "hash": "bd67895ef9be319ba26f46fa83c7803a"
+    "mtime": 1796537391469.9478,
+    "hash": "313dcff9db0833ac944378d183b6eb86"
   },
   "docs/design-system.md": {
     "mtime": 1795319293531.8774,
@@ -132,8 +132,8 @@
     "hash": "3a2937607913006de01114fdb332dc7e"
   },
   "sch_test.go": {
-    "mtime": 1795319293537.9329,
-    "hash": "1dab6fb0e35658c4ae98c8eb2068e1cb"
+    "mtime": 1796537138028.6462,
+    "hash": "7b00b562fce9f6fb42082c4c78e82e4c"
   },
   "saran.go": {
     "mtime": 1795319293537.6072,
@@ -176,8 +176,8 @@
     "hash": "be36e5f46cc583fd3b40f06c71001c24"
   },
   "api_kuis.go": {
-    "mtime": 1795319624423.1343,
-    "hash": "a470a2b188e34c5191906a02cf65a057"
+    "mtime": 1796536908542.0508,
+    "hash": "a751a3f1d9a17bd37b54b83714f25c99"
   },
   "app.go": {
     "mtime": 1795319293530.798,
@@ -240,8 +240,8 @@
     "hash": "58c4b2e45ce1423d9c16bf022db97473"
   },
   "web/mod-cbt.js": {
-    "mtime": 1795319722395.9443,
-    "hash": "b1c82275c43b1b4e93d2ebb1b3782ce9"
+    "mtime": 1796537294942.1072,
+    "hash": "2b183c8cb7dbadfc4b3572b06b8c6b90"
   },
   "web/mod-evoting.js": {
     "mtime": 1795319293540.3489,
@@ -280,8 +280,8 @@
     "hash": "659cf2388215daebdbc71f62c2c866a9"
   },
   ".graphify/GRAPH_REPORT.md": {
-    "mtime": 1795612786598.8633,
-    "hash": "aa570b05958a66c49cd7f5c98fff8cf0"
+    "mtime": 1795613524181.5752,
+    "hash": "af32b57fb0d2c713fb29829f8f1ba0ae"
   },
   "docs/INSTALL-UBUNTU.md": {
     "mtime": 1795613459782.0193,
@@ -374,5 +374,13 @@
   ".github/workflows/tes.yml": {
     "mtime": 1795613027518.0417,
     "hash": "ae8aa6f333e74999b7bbe27fff38b264"
+  },
+  "pengaman_test.go": {
+    "mtime": 1796537138069.4111,
+    "hash": "c8020aded4574819cd48373c6c7d2f3c"
+  },
+  "ujian_pengaman.go": {
+    "mtime": 1796537164962.4006,
+    "hash": "be7224951370c86a8b7120f860c607b0"
   }
 }
